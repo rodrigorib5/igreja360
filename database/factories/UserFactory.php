@@ -26,7 +26,7 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'church_id' => null,
+            'ig001_church_id' => null,
             'name' => fake()->name(),
             'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
@@ -40,12 +40,12 @@ class UserFactory extends Factory
 
     public function forChurch(Church $church): static
     {
-        return $this->state(['church_id' => $church->id]);
+        return $this->state(['ig001_church_id' => $church->getKey()]);
     }
 
     public function superAdmin(): static
     {
-        return $this->state(['church_id' => null, 'is_super_admin' => true]);
+        return $this->state(['ig001_church_id' => null, 'is_super_admin' => true]);
     }
 
     /**

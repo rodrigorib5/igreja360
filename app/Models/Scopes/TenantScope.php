@@ -19,7 +19,7 @@ class TenantScope implements Scope
         $context = app(TenantContext::class);
 
         if ($context->isResolved()) {
-            $builder->where($model->getTable().'.church_id', $context->get()->id);
+            $builder->where($model->getTable().'.ig001_church_id', $context->get()->getKey());
         }
     }
 }

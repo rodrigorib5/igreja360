@@ -16,14 +16,14 @@ class ChurchFactory extends Factory
         $name = fake()->company().' Church';
 
         return [
-            'name' => $name,
-            'slug' => Str::slug($name).'-'.fake()->unique()->numerify('###'),
-            'is_active' => true,
+            'ig001_name_s' => $name,
+            'ig001_slug_s' => Str::slug($name).'-'.fake()->unique()->numerify('###'),
+            'ig001_is_active_bol' => true,
         ];
     }
 
     public function inactive(): static
     {
-        return $this->state(['is_active' => false]);
+        return $this->state(['ig001_is_active_bol' => false]);
     }
 }

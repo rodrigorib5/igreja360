@@ -11,7 +11,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * Automatically scopes Eloquent queries and new records to the current tenant.
  *
  * Add this trait to every business entity that must be isolated per church.
- * The model must have a `church_id` (uuid) column referencing `churches.id`.
+ * The model must have an `ig001_church_id` (uuid) column referencing `ig001_churches.ig001_id`.
  */
 trait Tenantable
 {
@@ -20,11 +20,11 @@ trait Tenantable
         static::addGlobalScope(new TenantScope);
 
         static::creating(function (self $model): void {
-            if (empty($model->church_id) && ! ($model->is_super_admin ?? false)) {
+            if (empty($model->ig001_church_id) && ! ($model->is_super_admin ?? false)) {
                 $church = app(TenantContext::class)->get();
 
                 if ($church) {
-                    $model->church_id = $church->id;
+                    $model->ig001_church_id = $church->getKey();
                 }
             }
         });
@@ -33,6 +33,6 @@ trait Tenantable
     /** @return BelongsTo<Church, $this> */
     public function church(): BelongsTo
     {
-        return $this->belongsTo(Church::class);
+        return $this->belongsTo(Church::class, 'ig001_church_id');
     }
 }

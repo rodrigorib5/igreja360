@@ -14,13 +14,13 @@ class ChurchController extends Controller
     {
         $churches = Church::withCount('users')
             ->with('features')
-            ->orderBy('name')
+            ->orderBy('ig001_name_s')
             ->get()
             ->map(fn (Church $church) => [
-                'id' => $church->id,
-                'name' => $church->name,
-                'slug' => $church->slug,
-                'is_active' => $church->is_active,
+                'id' => $church->getKey(),
+                'name' => $church->ig001_name_s,
+                'slug' => $church->ig001_slug_s,
+                'is_active' => $church->ig001_is_active_bol,
                 'users_count' => $church->users_count,
                 'features' => $church->features->mapWithKeys(fn ($f) => [
                     $f->feature->value => $f->is_enabled,

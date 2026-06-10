@@ -8,17 +8,17 @@ return new class extends Migration
 {
     public function up(): void
     {
-        Schema::create('churches', function (Blueprint $table) {
-            $table->uuid('id')->primary();
-            $table->string('name');
-            $table->string('slug')->unique();
-            $table->boolean('is_active')->default(true);
+        Schema::create('ig001_churches', function (Blueprint $table) {
+            $table->uuid('ig001_id')->primary();
+            $table->string('ig001_name_s');
+            $table->string('ig001_slug_s')->unique();
+            $table->boolean('ig001_is_active_bol')->default(true);
             $table->timestamps();
         });
     }
 
     public function down(): void
     {
-        Schema::dropIfExists('churches');
+        Schema::dropIfExists('ig001_churches');
     }
 };

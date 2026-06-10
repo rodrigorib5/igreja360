@@ -33,12 +33,12 @@ class ResolveTenantTest extends TestCase
 
     public function test_resolves_tenant_from_subdomain(): void
     {
-        $church = Church::factory()->create(['slug' => 'grace-chapel']);
+        $church = Church::factory()->create(['ig001_slug_s' => 'grace-chapel']);
         config(['app.url' => 'http://altaris.test']);
 
         $this->runMiddleware($this->makeRequest('grace-chapel.altaris.test'));
 
-        $this->assertEquals($church->id, app(TenantContext::class)->get()?->id);
+        $this->assertEquals($church->getKey(), app(TenantContext::class)->get()?->getKey());
     }
 
     public function test_aborts_404_for_unknown_church(): void
@@ -52,7 +52,7 @@ class ResolveTenantTest extends TestCase
 
     public function test_aborts_404_for_inactive_church(): void
     {
-        Church::factory()->inactive()->create(['slug' => 'closed-church']);
+        Church::factory()->inactive()->create(['ig001_slug_s' => 'closed-church']);
         config(['app.url' => 'http://altaris.test']);
 
         $this->expectException(NotFoundHttpException::class);

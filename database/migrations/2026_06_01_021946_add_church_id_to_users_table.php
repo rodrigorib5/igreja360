@@ -9,10 +9,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->foreignUuid('church_id')
+            $table->foreignUuid('ig001_church_id')
                 ->nullable()
                 ->after('id')
-                ->constrained()
+                ->references('ig001_id')
+                ->on('ig001_churches')
                 ->nullOnDelete();
         });
     }
@@ -20,8 +21,8 @@ return new class extends Migration
     public function down(): void
     {
         Schema::table('users', function (Blueprint $table) {
-            $table->dropForeign(['church_id']);
-            $table->dropColumn('church_id');
+            $table->dropForeign(['ig001_church_id']);
+            $table->dropColumn('ig001_church_id');
         });
     }
 };

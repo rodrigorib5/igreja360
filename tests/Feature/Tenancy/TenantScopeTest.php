@@ -39,9 +39,9 @@ class TenantScopeTest extends TestCase
         $church = Church::factory()->create();
         app(TenantContext::class)->set($church);
 
-        $user = User::factory()->create(['church_id' => null]);
+        $user = User::factory()->create(['ig001_church_id' => null]);
 
-        $this->assertEquals($church->id, $user->fresh()->church_id);
+        $this->assertEquals($church->getKey(), $user->fresh()->ig001_church_id);
     }
 
     public function test_no_scope_applied_when_tenant_is_not_resolved(): void
@@ -75,6 +75,6 @@ class TenantScopeTest extends TestCase
         $church = Church::factory()->create();
         $user = User::factory()->forChurch($church)->create();
 
-        $this->assertEquals($church->id, $user->church->id);
+        $this->assertEquals($church->getKey(), $user->church->getKey());
     }
 }

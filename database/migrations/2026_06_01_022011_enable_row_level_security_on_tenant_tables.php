@@ -28,10 +28,10 @@ return new class extends Migration
                 "ALTER TABLE {$table} FORCE ROW LEVEL SECURITY;",
                 "CREATE POLICY tenant_isolation ON {$table}",
                 '    USING (',
-                '        church_id IS NULL',
+                '        ig001_church_id IS NULL',
                 "        OR current_setting('app.current_church_id', true) IS NULL",
                 "        OR current_setting('app.current_church_id', true) = ''",
-                "        OR church_id = current_setting('app.current_church_id', true)::uuid",
+                "        OR ig001_church_id = current_setting('app.current_church_id', true)::uuid",
                 '    );',
             ]));
         }

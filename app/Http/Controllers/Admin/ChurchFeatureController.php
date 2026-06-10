@@ -20,7 +20,7 @@ class ChurchFeatureController extends Controller
         ]);
 
         ChurchFeature::updateOrCreate(
-            ['church_id' => $church->id, 'feature' => $validated['feature']],
+            ['ig001_church_id' => $church->getKey(), 'feature' => $validated['feature']],
             ['is_enabled' => $validated['is_enabled']],
         );
 

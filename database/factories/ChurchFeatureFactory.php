@@ -15,7 +15,7 @@ class ChurchFeatureFactory extends Factory
     public function definition(): array
     {
         return [
-            'church_id' => Church::factory(),
+            'ig001_church_id' => Church::factory(),
             'feature' => fake()->randomElement(Feature::cases())->value,
             'is_enabled' => true,
         ];

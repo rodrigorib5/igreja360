@@ -13,12 +13,15 @@ return new class extends Migration
     {
         Schema::create('church_features', function (Blueprint $table) {
             $table->id();
-            $table->foreignUuid('church_id')->constrained()->cascadeOnDelete();
+            $table->foreignUuid('ig001_church_id')
+                ->references('ig001_id')
+                ->on('ig001_churches')
+                ->cascadeOnDelete();
             $table->string('feature');
             $table->boolean('is_enabled')->default(true);
             $table->timestamps();
 
-            $table->unique(['church_id', 'feature']);
+            $table->unique(['ig001_church_id', 'feature']);
         });
     }
 

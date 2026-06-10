@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-#[Fillable(['church_id', 'feature', 'is_enabled'])]
+#[Fillable(['ig001_church_id', 'feature', 'is_enabled'])]
 class ChurchFeature extends Model
 {
     /** @use HasFactory<ChurchFeatureFactory> */
@@ -26,6 +26,6 @@ class ChurchFeature extends Model
     /** @return BelongsTo<Church, $this> */
     public function church(): BelongsTo
     {
-        return $this->belongsTo(Church::class);
+        return $this->belongsTo(Church::class, 'ig001_church_id');
     }
 }

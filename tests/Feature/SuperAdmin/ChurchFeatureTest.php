@@ -26,14 +26,14 @@ class ChurchFeatureTest extends TestCase
         $church = Church::factory()->create();
 
         $this->actingAs($admin)
-            ->put("/admin/churches/{$church->id}/features", [
+            ->put("/admin/churches/{$church->getKey()}/features", [
                 'feature' => Feature::OnlineGiving->value,
                 'is_enabled' => true,
             ])
             ->assertRedirect();
 
         $this->assertDatabaseHas('church_features', [
-            'church_id' => $church->id,
+            'ig001_church_id' => $church->getKey(),
             'feature' => Feature::OnlineGiving->value,
             'is_enabled' => true,
         ]);
@@ -45,20 +45,20 @@ class ChurchFeatureTest extends TestCase
         $church = Church::factory()->create();
 
         ChurchFeature::factory()->create([
-            'church_id' => $church->id,
+            'ig001_church_id' => $church->getKey(),
             'feature' => Feature::OnlineGiving->value,
             'is_enabled' => true,
         ]);
 
         $this->actingAs($admin)
-            ->put("/admin/churches/{$church->id}/features", [
+            ->put("/admin/churches/{$church->getKey()}/features", [
                 'feature' => Feature::OnlineGiving->value,
                 'is_enabled' => false,
             ])
             ->assertRedirect();
 
         $this->assertDatabaseHas('church_features', [
-            'church_id' => $church->id,
+            'ig001_church_id' => $church->getKey(),
             'feature' => Feature::OnlineGiving->value,
             'is_enabled' => false,
         ]);
@@ -70,13 +70,13 @@ class ChurchFeatureTest extends TestCase
         $church = Church::factory()->create();
 
         $this->actingAs($admin)
-            ->put("/admin/churches/{$church->id}/features", [
+            ->put("/admin/churches/{$church->getKey()}/features", [
                 'feature' => Feature::EventManagement->value,
                 'is_enabled' => true,
             ]);
 
         $this->actingAs($admin)
-            ->put("/admin/churches/{$church->id}/features", [
+            ->put("/admin/churches/{$church->getKey()}/features", [
                 'feature' => Feature::EventManagement->value,
                 'is_enabled' => true,
             ]);
@@ -90,7 +90,7 @@ class ChurchFeatureTest extends TestCase
         $user = User::factory()->forChurch($church)->create();
 
         $this->actingAs($user)
-            ->put("/admin/churches/{$church->id}/features", [
+            ->put("/admin/churches/{$church->getKey()}/features", [
                 'feature' => Feature::OnlineGiving->value,
                 'is_enabled' => true,
             ])
@@ -103,7 +103,7 @@ class ChurchFeatureTest extends TestCase
         $church = Church::factory()->create();
 
         $this->actingAs($admin)
-            ->put("/admin/churches/{$church->id}/features", [
+            ->put("/admin/churches/{$church->getKey()}/features", [
                 'feature' => 'invalid_feature',
                 'is_enabled' => true,
             ])

@@ -29,7 +29,7 @@ class ResolveTenant
             return $next($request);
         }
 
-        $church = Church::where('slug', $slug)->where('is_active', true)->first();
+        $church = Church::where('ig001_slug_s', $slug)->where('ig001_is_active_bol', true)->first();
 
         if ($church === null) {
             abort(404, 'Church not found.');
@@ -38,7 +38,7 @@ class ResolveTenant
         $this->tenantContext->set($church);
 
         // set_config() supports parameterized queries; SET does not.
-        DB::statement("SELECT set_config('app.current_church_id', ?, false)", [$church->id]);
+        DB::statement("SELECT set_config('app.current_church_id', ?, false)", [$church->getKey()]);
 
         return $next($request);
     }

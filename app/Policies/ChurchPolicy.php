@@ -26,7 +26,7 @@ class ChurchPolicy
 
     public function view(User $user, Church $church): bool
     {
-        return $user->church_id === $church->id;
+        return $user->ig001_church_id === $church->getKey();
     }
 
     public function create(User $user): bool

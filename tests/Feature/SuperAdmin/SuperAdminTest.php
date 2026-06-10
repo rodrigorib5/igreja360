@@ -23,7 +23,7 @@ class SuperAdminTest extends TestCase
         $admin = User::factory()->superAdmin()->create();
 
         $this->assertTrue($admin->isSuperAdmin());
-        $this->assertNull($admin->church_id);
+        $this->assertNull($admin->ig001_church_id);
     }
 
     public function test_super_admin_sees_all_users_bypassing_tenant_scope(): void
@@ -65,7 +65,7 @@ class SuperAdminTest extends TestCase
 
         $admin = User::factory()->superAdmin()->create();
 
-        $this->assertNull($admin->fresh()->church_id);
+        $this->assertNull($admin->fresh()->ig001_church_id);
         $this->assertTrue($admin->fresh()->isSuperAdmin());
     }
 
