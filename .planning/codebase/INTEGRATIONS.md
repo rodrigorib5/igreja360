@@ -1,48 +1,11 @@
 # Integrations
-
-**Analysis Date:** 2026-05-31
-
-## External Services
-
-**AWS (configured, not active by default):**
-- S3 — file storage disk (`config/filesystems.php`, `s3` disk)
-- SES — transactional email (`config/mail.php`, `ses` mailer)
-- SQS — queue backend (`config/queue.php`, `sqs` connection)
-- DynamoDB — cache store (`config/cache.php`, `dynamodb` store)
-- Credentials: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`
-
-**Postmark (configured, not active by default):**
-- Transactional email provider (`config/mail.php`, `postmark` mailer)
-- Credential: `POSTMARK_API_KEY` via `config/services.php`
-
-**Resend (configured, not active by default):**
-- Transactional email provider (`config/mail.php`, `resend` mailer)
-- Credential: `RESEND_API_KEY` via `config/services.php`
-
-**Slack (configured, not active by default):**
-- Notifications channel (`config/services.php`)
-- Credentials: `SLACK_BOT_USER_OAUTH_TOKEN`, `SLACK_BOT_USER_DEFAULT_CHANNEL`
-
-**Redis (configured, not active by default):**
-- Client: `phpredis` (env `REDIS_CLIENT`)
-- Used for: cache store, queue connection (optional)
-- Connection: `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD`
-
-**Laravel Boost (MCP server, dev only):**
-- Package: `laravel/boost` ^2.2 (dev dependency)
-- Provides MCP tools: `database-query`, `database-schema`, `get-absolute-url`, `browser-logs`, `search-docs`
-- Config: `vendor/laravel/boost/config/boost.php`
-
-**Laravel MCP:**
-- Package: `laravel/mcp` (vendored at `vendor/laravel/mcp/`)
-- Config: `vendor/laravel/mcp/config/mcp.php`
+_Last updated: 2026-06-09_
 
 ## Authentication
 
-**Laravel Fortify (`laravel/fortify` ^1.37.2):**
+**Laravel Fortify (`laravel/fortify ^1.37.2`):**
 - Config: `config/fortify.php`
-- Guard: `web`
-- Username field: `email`
+- Guard: `web`; username field: `email`
 - Actions: `app/Actions/Fortify/CreateNewUser.php`, `app/Actions/Fortify/ResetUserPassword.php`
 - Provider: `app/Providers/FortifyServiceProvider.php`
 
@@ -50,74 +13,59 @@
 - User registration
 - Password reset
 - Email verification
-- Two-factor authentication (TOTP, with confirmation)
-- Passkeys (WebAuthn) — `@laravel/passkeys` ^0.2.0 frontend package
+- Two-factor authentication (TOTP, confirmation required)
+- Passkeys (WebAuthn) — `@laravel/passkeys ^0.2.0` frontend package
 
 **Passkeys (WebAuthn):**
 - Backend: `laravel/passkeys` (vendored at `vendor/laravel/passkeys/`)
-- Frontend: `@laravel/passkeys` ^0.2.0 (`package.json`)
+- Frontend: `@laravel/passkeys ^0.2.0`
 - Relying party ID: derived from `APP_URL`
 - Secret env var: `PASSKEYS_USER_HANDLE_SECRET` (falls back to `APP_KEY`)
+- No third-party service required; authenticator flow is browser-native
 
 **Role-based Access Control:**
-- Package: `spatie/laravel-permission` ^8.0
+- Package: `spatie/laravel-permission ^8.0`
 - Config: `config/permission.php`
-- No external service dependency — data stored in local database
+- All data stored in local database; no external service dependency
 
-## Queue & Jobs
+## External APIs
 
-**Default driver:** `database` (env `QUEUE_CONNECTION=database`)
+**AWS (configured, not active by default):**
+- S3 — file storage disk (`config/filesystems.php`, `s3` disk)
+- SES — transactional email (`config/mail.php`, `ses` mailer)
+- SQS — queue backend (`config/queue.php`, `sqs` connection)
+- DynamoDB — cache store (`config/cache.php`, `dynamodb` store)
+- Env vars: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_DEFAULT_REGION`, `AWS_BUCKET`, `AWS_USE_PATH_STYLE_ENDPOINT`
 
-**Available connections (`config/queue.php`):**
-- `database` — jobs table `jobs`, retry after 90s, uses `DB_QUEUE_CONNECTION`
-- `sync` — synchronous in-process execution
-- `redis` — uses `REDIS_QUEUE_CONNECTION`
-- `sqs` — AWS SQS, requires `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`
-- `beanstalkd` — `BEANSTALKD_QUEUE_HOST`
-- `deferred` / `background` — Laravel built-in drivers
-- `failover` — falls back from `database` to `deferred`
+**Postmark (configured, not active by default):**
+- Transactional email; mailer `postmark` in `config/mail.php`
+- Env var: `POSTMARK_API_KEY` (consumed via `config/services.php`)
 
-**Failed jobs:** stored in `failed_jobs` table (driver `database-uuids`)
+**Resend (configured, not active by default):**
+- Transactional email; mailer `resend` in `config/mail.php`
+- Env var: `RESEND_API_KEY` (consumed via `config/services.php`)
 
-**Job batching:** stored in `job_batches` table
-
-**Dev runner:** `php artisan queue:listen --tries=1 --timeout=0` (via `composer run dev`)
-
-## Cache
-
-**Default store:** `database` (env `CACHE_STORE=database`)
-
-**Available stores (`config/cache.php`):**
-- `database` — `cache` table, uses `DB_CACHE_CONNECTION`
-- `file` — `storage/framework/cache/data`
-- `redis` — `REDIS_CACHE_CONNECTION`, database index 1
-- `memcached` — `MEMCACHED_HOST`, `MEMCACHED_PORT`
-- `dynamodb` — AWS DynamoDB, `DYNAMODB_CACHE_TABLE`
-- `storage` — filesystem disk, `CACHE_STORAGE_DISK`
-- `array` — in-memory, test use
-- `failover` — falls back `database` → `array`
-
-**Cache prefix:** slugified `APP_NAME` + `-cache-`
+**Slack (configured, not active by default):**
+- Notifications channel; config in `config/services.php`
+- Env vars: `SLACK_BOT_USER_OAUTH_TOKEN`, `SLACK_BOT_USER_DEFAULT_CHANNEL`
 
 ## Storage
 
 **Default disk:** `local` (env `FILESYSTEM_DISK=local`)
 
 **Disks (`config/filesystems.php`):**
-- `local` — `storage/app/private`, served via Laravel, not publicly accessible
-- `public` — `storage/app/public`, URL `{APP_URL}/storage`, publicly accessible
-- `s3` — AWS S3, requires `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_DEFAULT_REGION`
-
-**Symlink:** `public/storage` → `storage/app/public` (via `php artisan storage:link`)
+- `local` — `storage/app/private`; served via Laravel; not publicly accessible
+- `public` — `storage/app/public`; URL `{APP_URL}/storage`; symlinked via `php artisan storage:link`
+- `s3` — AWS S3; requires `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_BUCKET`, `AWS_DEFAULT_REGION`
 
 ## Email
 
-**Default mailer:** `log` (env `MAIL_MAILER=log`, logs to Laravel log channel)
+**Default mailer:** `log` (env `MAIL_MAILER=log`; logs to Laravel log channel in development)
 
 **Available mailers (`config/mail.php`):**
 - `log` — writes to log (default in dev)
 - `smtp` — `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`
-- `ses` — AWS SES (requires AWS credentials in `config/services.php`)
+- `ses` — AWS SES (requires AWS credentials)
 - `postmark` — requires `POSTMARK_API_KEY`
 - `resend` — requires `RESEND_API_KEY`
 - `sendmail` — local sendmail binary
@@ -127,15 +75,58 @@
 
 **From address:** `MAIL_FROM_ADDRESS` / `MAIL_FROM_NAME`
 
-## Environment Variables
+## Queue / Jobs
 
-External-facing variables from `.env.example`:
+**Default driver:** `database` (env `QUEUE_CONNECTION=database`)
+
+**Available connections (`config/queue.php`):**
+- `database` — `jobs` table, retry after 90s, uses `DB_QUEUE_CONNECTION`
+- `sync` — synchronous in-process execution
+- `redis` — uses `REDIS_QUEUE_CONNECTION`
+- `sqs` — AWS SQS; requires `AWS_ACCESS_KEY_ID`/`AWS_SECRET_ACCESS_KEY`
+- `beanstalkd` — `BEANSTALKD_QUEUE_HOST`
+- `deferred` / `background` — Laravel built-in drivers
+- `failover` — falls back from `database` to `deferred`
+
+**Failed jobs:** stored in `failed_jobs` table (driver `database-uuids`)
+
+**Job batching:** stored in `job_batches` table
+
+**Dev runner:** `php artisan queue:listen --tries=1 --timeout=0` (started via `composer run dev`)
+
+## Other Services
+
+**Redis:**
+- Client: `phpredis` (env `REDIS_CLIENT`)
+- Inside Sail: host `redis`, port 6379 (`REDIS_HOST=redis`)
+- Outside Sail: host `127.0.0.1`, port 6379
+- Optional upgrade path for cache and queue drivers
+
+**Cache (`config/cache.php`):**
+- Default: `database` (`cache` table)
+- Also available: `file`, `redis`, `memcached`, `dynamodb`, `storage`, `array`, `failover`
+
+**Broadcasting:**
+- Default: `log` (env `BROADCAST_CONNECTION=log`)
+- No real-time bus configured by default
+
+**Laravel Boost (MCP server, dev only):**
+- Package: `laravel/boost ^2.2`
+- Provides Claude Code MCP tools: `database-query`, `database-schema`, `get-absolute-url`, `browser-logs`, `search-docs`
+- Local communication only; no external network dependency
+
+**Wayfinder (`laravel/wayfinder ^0.1.14` + `@laravel/vite-plugin-wayfinder ^0.1.3`):**
+- Generates TypeScript route/action bindings at build time
+- Generated output: `resources/js/actions/` (controllers), `resources/js/routes/` (named routes)
+- No external network dependency at runtime
+
+## Environment Variables Reference
 
 | Variable | Purpose |
 |----------|---------|
 | `APP_URL` | Base URL; used by Passkeys relying party and S3 public URL |
-| `DB_CONNECTION` | Database driver (`sqlite` default) |
-| `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | MySQL/MariaDB/Postgres connection |
+| `DB_CONNECTION` | Database driver (`sqlite` default; `pgsql` in Sail) |
+| `DB_HOST`, `DB_PORT`, `DB_DATABASE`, `DB_USERNAME`, `DB_PASSWORD` | Database connection |
 | `SESSION_DRIVER` | Session backend (`database` default) |
 | `QUEUE_CONNECTION` | Queue driver (`database` default) |
 | `CACHE_STORE` | Cache driver (`database` default) |
@@ -147,7 +138,7 @@ External-facing variables from `.env.example`:
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY` | AWS auth (S3, SES, SQS, DynamoDB) |
 | `AWS_DEFAULT_REGION` | AWS region (default `us-east-1`) |
 | `AWS_BUCKET` | S3 bucket name |
-| `AWS_USE_PATH_STYLE_ENDPOINT` | S3 path-style URLs (MinIO compat) |
+| `AWS_USE_PATH_STYLE_ENDPOINT` | S3 path-style URLs (MinIO compatibility) |
 | `REDIS_CLIENT` | Redis PHP client (`phpredis` default) |
 | `REDIS_HOST`, `REDIS_PORT`, `REDIS_PASSWORD` | Redis connection |
 | `POSTMARK_API_KEY` | Postmark email API key |
@@ -157,42 +148,6 @@ External-facing variables from `.env.example`:
 | `PASSKEYS_USER_HANDLE_SECRET` | WebAuthn user handle secret |
 | `MEMCACHED_HOST` | Memcached server host |
 
-## Package Integrations
-
-**`inertiajs/inertia-laravel` ^3.0 + `@inertiajs/react` ^3.0:**
-- SPA routing bridge; no external network dependency at runtime
-- Config: `config/inertia.php`
-
-**`laravel/wayfinder` ^0.1.14 + `@laravel/vite-plugin-wayfinder` ^0.1.3:**
-- Generates TypeScript route/action bindings at build time
-- No external network dependency at runtime
-- Generated output: `resources/js/actions/`, `resources/js/routes/`
-
-**`laravel/fortify` ^1.37.2:**
-- Authentication backend; no external network dependency (local DB only unless email features require mailer)
-
-**`laravel/passkeys` (vendored):**
-- WebAuthn/FIDO2 passkey support; communicates with browser WebAuthn API
-- No third-party service required; authenticator-side flow is browser-native
-
-**`spatie/laravel-permission` ^8.0:**
-- RBAC stored entirely in local database; no external dependency
-
-**`laravel/sail` ^1.61 (dev):**
-- Docker environment wrapper; pulls Docker images at setup, no runtime external dependency
-
-**`laravel/boost` ^2.2 (dev):**
-- MCP server for Claude Code integration; communicates locally only
-
-**`laravel/pail` ^1.2.5 (dev):**
-- Real-time log tail in terminal; no external dependency
-
-**`laravel/pint` ^1.27 (dev):**
-- PHP code formatter; local only
-
-**`@radix-ui/*` (various, frontend):**
-- Headless UI primitives; bundled at build time, no runtime external calls
-
 ---
 
-*Integration audit: 2026-05-31*
+*Integration audit: 2026-06-09*

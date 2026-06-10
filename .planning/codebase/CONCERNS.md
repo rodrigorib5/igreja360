@@ -1,8 +1,93 @@
 # Concerns
 
-**Analysis Date:** 2026-05-31
+**Analysis Date:** 2026-06-09
 
-## Critical Concerns
+## In-Progress Work
+
+### Member Registration Feature Is Uncommitted (status: pending)
+
+The member registration phase is fully written but not yet committed. All files are untracked (`??` in git status). The plan is at `.planning/quick/20260609-member-registration/PLAN.md` (status: `pending`).
+
+Untracked files that are part of this feature:
+- `app/Models/Member.php`
+- `app/Models/Ministerio.php`
+- `app/Models/Skill.php`
+- `app/Models/SociedadeInterna.php`
+- `app/Models/WorkArea.php`
+- `database/factories/MemberFactory.php`
+- `database/factories/MinisterioFactory.php`
+- `database/factories/SkillFactory.php`
+- `database/factories/SociedadeInternaFactory.php`
+- `database/factories/WorkAreaFactory.php`
+- `database/migrations/2026_06_09_214725_create_ig100_members_table.php`
+- `database/migrations/2026_06_09_214804_create_ig200_ministerios_table.php`
+- `database/migrations/2026_06_09_214822_create_ig210_sociedades_internas_table.php`
+- `database/migrations/2026_06_09_214838_create_ig300_work_areas_table.php`
+- `database/migrations/2026_06_09_214854_create_ig310_skills_table.php`
+- `database/migrations/2026_06_09_214910_enable_rls_on_ig_member_tables.php`
+- `tests/Feature/MemberTenantIsolationTest.php`
+
+Modified (not yet committed) core tenancy files:
+- `app/Models/Church.php`, `app/Models/ChurchFeature.php`, `app/Models/Concerns/Tenantable.php`, `app/Models/Scopes/TenantScope.php`, `app/Models/User.php`, `app/Policies/ChurchPolicy.php`, `app/Http/Middleware/ResolveTenant.php`
+- `database/factories/ChurchFactory.php`, `database/factories/ChurchFeatureFactory.php`, `database/factories/UserFactory.php`
+- All five core migrations in `database/migrations/2026_06_01_*`
+- `tests/Feature/SuperAdmin/ChurchFeatureTest.php`, `tests/Feature/SuperAdmin/SuperAdminTest.php`, `tests/Feature/Tenancy/ResolveTenantTest.php`, `tests/Feature/Tenancy/TenantScopeTest.php`
+
+Explicitly out-of-scope for this phase (to be built later):
+- Controllers, Form Requests, API Resources for member CRUD
+- React/Inertia pages for member management
+- CSV/Excel member import
+- Reports and dashboards
+- Event schedules (`escalas`), Sunday school (EBD), worship attendance
+
+---
+
+## Technical Debt
+
+### `Member.filhos()` Relationship Uses `orWhere` Outside the Builder Closure
+
+`app/Models/Member.php` line 104–106:
+
+```php
+return $this->hasMany(self::class, 'ig100_pai_id')
+    ->orWhere('ig100_mae_id', $this->getKey());
+```
+
+`orWhere` called directly on a `HasMany` relationship breaks Eloquent's relationship constraint scope. The `ig100_pai_id = ?` constraint is added by `hasMany`, and the `orWhere` is applied without wrapping both conditions, meaning the global `TenantScope` `WHERE ig001_church_id = ?` can be bypassed — the query becomes `WHERE pai_id = X OR mae_id = Y` with no tenant filter on the OR branch. The fix is to use a grouped `where` closure:
+
+```php
+return $this->hasMany(self::class, 'ig100_pai_id')->orWhere(
+    fn ($q) => $q->where('ig100_mae_id', $this->getKey())
+);
+```
+
+But the correct approach for a two-parent lookup is a different pattern entirely (union or a custom scope) because `hasMany` always pins one FK. This relationship cannot be loaded via Eloquent eager loading in its current form.
+
+- File: `app/Models/Member.php` line 102–106
+- Impact: Potential cross-tenant data leak when loading `filhos`; relationship cannot be eager-loaded correctly.
+- Fix approach: Replace with a custom query scope or two separate relationships (`filhosPeloPai`, `filhosPelaMae`) and combine results in the model.
+
+### `Member` Uses `HasUuids` but Plan Specified `bigint PK`
+
+The plan at `.planning/quick/20260609-member-registration/PLAN.md` (task 1) specifies `id bigint PK` for `members`. The implementation uses `HasUuids` and `uuid('ig100_id')->primary()` in the migration. This is inconsistent with the plan but consistent with `Church` (which also uses UUID PK). The UUID choice for `Member` is defensible but the plan document is now out of date.
+
+- Files: `app/Models/Member.php`, `database/migrations/2026_06_09_214725_create_ig100_members_table.php`, `.planning/quick/20260609-member-registration/PLAN.md`
+
+### Spatie `HasRoles` Installed and Applied but Never Used
+
+`spatie/laravel-permission` is a production dependency. `HasRoles` is applied to `app/Models/User.php`. The permission tables are migrated. No routes, controllers, or policies use role or permission checks anywhere in the application. The package adds overhead (cache warming on every request, five extra database tables) with no current benefit.
+
+- Files: `app/Models/User.php`, `database/migrations/2026_06_01_014541_create_permission_tables.php`, `composer.json`
+- Impact: Unnecessary query overhead on every authenticated request. Increases cognitive surface area for future contributors who may assume RBAC is enforced.
+- Fix: Either implement role/permission checks where needed, or remove the package and trait until the feature is actually built.
+
+### Dashboard Is a Placeholder
+
+`resources/js/pages/dashboard.tsx` contains only placeholder SVG pattern elements with no actual content. No tenant-aware dashboard has been built for church users.
+
+---
+
+## Security Concerns
 
 ### Email Verification Not Enforced on the User Model
 
@@ -12,50 +97,10 @@
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
 ```
 
-The `Features::emailVerification()` feature is enabled in `config/fortify.php` and the `verified` middleware is applied to sensitive routes (`profile.destroy`, `security.edit`, `appearance.edit`) in `routes/settings.php`. However, because the User model does not implement `MustVerifyEmail`, email verification is never actually enforced — the `verified` middleware will always pass through for all authenticated users regardless of their email verification status. This is a functional gap: verified middleware silently has no effect when the model does not implement the interface.
+`Features::emailVerification()` is enabled in `config/fortify.php` and the `verified` middleware is applied to sensitive routes in `routes/settings.php`. Because the User model does not implement `MustVerifyEmail`, the `verified` middleware always passes through. Email verification is silently non-functional.
 
 - Files: `app/Models/User.php`, `config/fortify.php`, `routes/settings.php`
-- Fix: Uncomment `implements MustVerifyEmail` on the User model, or remove the `Features::emailVerification()` feature flag and `verified` middleware if email verification is intentionally not required.
-
----
-
-## High Priority
-
-### PHP Version Constraint Does Not Match CLAUDE.md Specification
-
-`composer.json` declares `"php": "^8.3"`, but `CLAUDE.md` documents the required PHP version as 8.5. The CI matrix in `.github/workflows/tests.yml` tests against PHP 8.3, 8.4, and 8.5. This misalignment means the project can be installed with PHP 8.3 locally, which may not be the intended minimum.
-
-- Files: `composer.json`, `.github/workflows/tests.yml`
-- Fix: Update the `php` constraint to `^8.5` if 8.5 is the true minimum target.
-
-### Roles/Permissions Installed but Completely Unused
-
-`spatie/laravel-permission` is a production dependency and `HasRoles` is applied to `app/Models/User.php`. The permission tables are migrated. However, no routes, controllers, or policies use role or permission checks anywhere in the application. The package adds overhead (cache warming on every request, five extra database tables) with no current benefit.
-
-- Files: `app/Models/User.php`, `database/migrations/2026_06_01_014541_create_permission_tables.php`, `composer.json`
-- Impact: Unnecessary query overhead on every authenticated request from Spatie's permission cache hydration. Increases cognitive surface area for future contributors who may assume RBAC is enforced somewhere.
-- Fix: Either implement role/permission checks where needed, or remove the package and trait until the feature is actually built.
-
-### No Tests for Passkey Registration, Login, or Management
-
-Passkey functionality is fully wired (`PasskeyAuthenticatable` trait, passkeys migration, `SecurityController` exposing passkey data, Fortify passkeys feature enabled), but the test suite contains zero tests covering passkey registration, passkey login, or passkey deletion flows. The `SecurityTest` only asserts that the `passkeys` prop equals `[]` — it does not test any passkey operations.
-
-- Files: `tests/Feature/Settings/SecurityTest.php`, `tests/Feature/Auth/`
-- Risk: Any regression in passkey handling will go undetected.
-- Fix: Add feature tests for passkey registration (`POST /passkeys`), passkey login, and passkey deletion.
-
-### No Tests for Role/Permission Behaviour
-
-As noted above, `HasRoles` is applied to User, but there are zero tests verifying role assignment, permission checks, or that any gate/policy works correctly when roles are eventually used.
-
-- Files: `tests/`
-
-### CI Uses `npm i` Instead of `npm ci`
-
-`.github/workflows/tests.yml` runs `npm i`, which does not enforce the lockfile and can silently resolve newer dependency versions. This undermines reproducible builds in CI.
-
-- File: `.github/workflows/tests.yml` (line 43)
-- Fix: Change to `npm ci`.
+- Fix: Uncomment `implements MustVerifyEmail` on the User model, or remove the feature flag and `verified` middleware if email verification is intentionally not required.
 
 ### Passkey `user_handle_secret` Falls Back to `app.key`
 
@@ -65,97 +110,122 @@ As noted above, `HasRoles` is applied to User, but there are zero tests verifyin
 'user_handle_secret' => env('PASSKEYS_USER_HANDLE_SECRET', config('app.key')),
 ```
 
-If `PASSKEYS_USER_HANDLE_SECRET` is not set in production, the app encryption key doubles as the passkey user handle secret. Rotating `APP_KEY` (e.g., after a breach) would silently invalidate all registered passkeys for all users. The `.env.example` does not include `PASSKEYS_USER_HANDLE_SECRET`.
+If `PASSKEYS_USER_HANDLE_SECRET` is not set in production, rotating `APP_KEY` silently invalidates all registered passkeys. The `.env.example` does not include `PASSKEYS_USER_HANDLE_SECRET`.
 
 - Files: `config/fortify.php`, `.env.example`
-- Fix: Add `PASSKEYS_USER_HANDLE_SECRET=` to `.env.example` and document that it must be set independently from `APP_KEY` in production.
+- Fix: Add `PASSKEYS_USER_HANDLE_SECRET=` to `.env.example`; document it must be set independently from `APP_KEY` in production.
+
+### `is_super_admin` Is Mass-Assignable
+
+`app/Models/User.php` includes `is_super_admin` in the `#[Fillable]` attribute. Any code path that does a `User::create($request->all())` or `$user->fill($request->all())` without explicit filtering could allow privilege escalation.
+
+- File: `app/Models/User.php` line 18
+- Impact: Super-admin escalation if user input reaches `fill()` without sanitization.
+- Fix: Remove `is_super_admin` from `#[Fillable]` and only set it via direct assignment (`$user->is_super_admin = true`).
+
+### `DatabaseSeeder` Seeds a Hardcoded Test User
+
+`database/seeders/DatabaseSeeder.php` creates a user with `email: test@example.com` and factory default password `password`. If `php artisan db:seed` is run in production, this creates a known-credential account.
+
+- File: `database/seeders/DatabaseSeeder.php`
+- Fix: Wrap the test user creation in an environment check (`app()->isLocal()`), or separate it into a dedicated dev/test seeder.
+
+### RLS Policy Allows All Rows When `app.current_church_id` Is Empty
+
+Both RLS migrations (`2026_06_01_022011` and `2026_06_09_214910`) create a policy with:
+
+```sql
+ig001_church_id IS NULL
+OR current_setting('app.current_church_id', true) IS NULL
+OR current_setting('app.current_church_id', true) = ''
+```
+
+When the session variable is absent (console commands, queue workers, migrations), all rows are visible to the DB user. This is documented as intentional. However, it means a misconfigured `ResolveTenant` middleware (e.g., failing to call `DB::statement("SELECT set_config(...)")`) silently disables RLS — no exception, full data exposure. There is no "deny-by-default" safety net at the database level.
+
+- Files: `database/migrations/2026_06_01_022011_enable_row_level_security_on_tenant_tables.php`, `database/migrations/2026_06_09_214910_enable_rls_on_ig_member_tables.php`, `app/Http/Middleware/ResolveTenant.php`
+- Impact: If middleware is bypassed or misconfigured, tenant data leaks without any error signal.
 
 ---
 
-## Medium Priority
+## Performance Risks
 
-### No Coverage Reporting or Coverage Gate in CI
+### `ChurchController::index` Loads All Churches with N+1 Risk on Features
 
-`.github/workflows/tests.yml` installs xdebug but never runs PHPUnit with `--coverage-*` flags. Coverage data is never collected or checked against a threshold. The `phpunit.xml` defines a `<source>` block for inclusion, which is the setup for coverage, but the step just runs `./vendor/bin/phpunit` with no flags.
+`app/Http/Controllers/Admin/ChurchController.php` uses `withCount('users')->with('features')` which is correctly eager-loaded. However, it calls `->get()` which loads all churches into memory with no pagination. As the number of tenants grows this will degrade.
 
-- Files: `.github/workflows/tests.yml`, `phpunit.xml`
-- Fix: Either add `--coverage-clover coverage.xml` and a coverage threshold, or remove xdebug from the CI matrix to avoid unnecessary overhead.
+- File: `app/Http/Controllers/Admin/ChurchController.php` line 15–29
+- Fix: Add pagination when the super-admin church list grows beyond a few dozen records.
+
+### No Full-Text Index on `ig100_nome_completo_s`
+
+`ig100_members` has composite indexes on `[church_id, status]`, `[church_id, situacao]`, and `[church_id, data_nascimento]`, but no index on name. Member search by name (the most common lookup in a church directory) will do a full sequential scan within the tenant's rows.
+
+- File: `database/migrations/2026_06_09_214725_create_ig100_members_table.php`
+- Fix: Add a GIN trigram index (`pg_trgm`) or at minimum a B-tree index on `[ig001_church_id, ig100_nome_completo_s]` when member search is implemented.
+
+---
+
+## Test Gaps
+
+### Member Feature Has No Tests for CRUD Operations
+
+`tests/Feature/MemberTenantIsolationTest.php` covers tenant isolation and relationship pivots, but there are zero tests for member creation validation, update, delete, or API endpoints — because those controllers/routes do not exist yet.
+
+- Files: `tests/Feature/MemberTenantIsolationTest.php`
+- Risk: When controllers are built, no regression baseline exists.
+
+### No Tests for Passkey Registration, Login, or Management
+
+Passkey functionality is fully wired (`PasskeyAuthenticatable` trait, passkeys migration, `SecurityController` exposing passkey data, Fortify passkeys feature enabled), but the test suite has zero tests for passkey registration (`POST /passkeys`), passkey login, or passkey deletion. `SecurityTest` only asserts `passkeys` prop equals `[]`.
+
+- Files: `tests/Feature/Settings/SecurityTest.php`, `tests/Feature/Auth/`
+- Risk: Any regression in passkey handling will go undetected.
+
+### No Tests for Role/Permission Behaviour
+
+`HasRoles` is applied to User but there are zero tests verifying role assignment or permission checks.
+
+- Files: `tests/`
 
 ### Unit Test Suite Is a Placeholder
 
-`tests/Unit/ExampleTest.php` contains only `$this->assertTrue(true)`. There are no real unit tests for any class — validation rules, action classes, or concerns.
+`tests/Unit/ExampleTest.php` contains only `$this->assertTrue(true)`. No unit tests exist for any business logic class.
 
 - Files: `tests/Unit/ExampleTest.php`
-- Risk: Pure application logic (e.g., `PasswordValidationRules`, `ProfileValidationRules`, `CreateNewUser`, `ResetUserPassword`) is tested indirectly through feature tests at best, or not at all.
-
-### `laravel/chisel` Is a Production Dependency with No Visible Usage
-
-`laravel/chisel` (`^0.1.0`) is listed under `require` (not `require-dev`) in `composer.json`, making it a production dependency. No `use` statements, no references to any Chisel class appear anywhere in `app/`. This is likely a scaffolding leftover.
-
-- File: `composer.json`
-- Impact: Adds unnecessary weight to the production vendor directory.
-- Fix: Move to `require-dev` if it is only used for development tooling, or remove it if unused.
-
-### `laravel/pao` Is an Unknown Dev Dependency
-
-`laravel/pao` (`^1.0.6`) is listed in `require-dev`. There are no references to it in application code. It may be a new first-party Laravel tool, but its role in this project is unclear.
-
-- File: `composer.json`
-
-### `DB_URL` Set to Empty String in `phpunit.xml`
-
-`phpunit.xml` includes `<env name="DB_URL" value=""/>`. An empty string overrides any valid `DB_URL` that might be set in the environment, potentially conflicting with database connection resolution if `DB_URL`-based connection strings are used in other environments. This is a minor footgun if the project is ever run with `DB_URL` configured.
-
-- File: `phpunit.xml`
-
-### Session Encryption Disabled by Default in `.env.example`
-
-`SESSION_ENCRYPT=false` is the example default. For any application handling authenticated sessions with sensitive user data, session encryption is a worthwhile defence-in-depth measure. It is not required to set this to `true`, but it should be a conscious decision documented somewhere.
-
-- File: `.env.example`
-
-### Lint Workflow Has an Auto-Commit Step Commented Out
-
-`.github/workflows/lint.yml` contains a commented-out `git-auto-commit-action` step. If uncommented, it would commit changes made by the linter directly to the branch, which is a problematic pattern (bypassing PR review for code changes).
-
-- File: `.github/workflows/lint.yml`
-- Fix: Remove the commented-out block to avoid future confusion or accidental enablement.
-
-### Lint Workflow Runs Pint and Prettier as Auto-Fixers, Not Checkers
-
-In the `linter` CI job, `composer lint` (`pint`) and `npm run format` (`prettier --write`) are run as fixers, not checkers. This means CI modifies files but — because the auto-commit step is disabled — it never fails or commits those changes. The actual checking is only done in the test workflow via `npm run lint:check` and `npm run format:check`. The lint workflow's purpose is therefore ambiguous.
-
-- File: `.github/workflows/lint.yml`
 
 ---
 
-## Low Priority / Nice to Have
+## TODOs & FIXMEs
 
-### `pnpm-workspace.yaml` Present but CI Uses npm
+No `TODO`, `FIXME`, `HACK`, or `XXX` comments were found in `app/`.
 
-A `pnpm-workspace.yaml` exists at the project root, implying pnpm was considered or used previously. The CI and `composer.json` scripts use `npm`. This file is harmless but is a confusing artefact.
+---
 
-- Files: `pnpm-workspace.yaml`, `.github/workflows/tests.yml`, `composer.json`
+## Architecture Concerns
 
-### `ProfileController::destroy` Redirects to `'/'` Instead of a Named Route
+### No Controllers, Routes, or UI for Any Member Module
 
-`app/Http/Controllers/Settings/ProfileController.php` line 56 uses `redirect('/')` rather than `to_route('home')`. This is the only place a hardcoded URL path appears in the controller layer. Minor inconsistency.
+The database layer for member registration is complete, but there are no controllers, Form Requests, API Resources, routes, or React pages for any member-facing functionality. The `Feature` enum defines `MemberDirectory`, `WorshipPlanning`, `EventManagement`, `SmallGroups`, `OnlineGiving`, and `ChildCheckin` as feature flags, but none of these modules have any implementation beyond the flag definition.
 
-- File: `app/Http/Controllers/Settings/ProfileController.php`
-- Fix: Change to `to_route('home')`.
+- Files: `app/Enums/Feature.php`, `routes/web.php`, `routes/admin.php`
 
-### Dashboard Is a Placeholder with No Real Content
+### Dual Authorization Strategy: `is_super_admin` Flag vs. Spatie Roles
 
-`resources/js/pages/dashboard.tsx` contains only placeholder SVG pattern elements with no actual dashboard content. This is expected for a starter kit, but signals that the application has not yet been built out beyond authentication scaffolding.
+Super-admin access is controlled by a boolean `is_super_admin` column checked via `User::isSuperAdmin()`. At the same time, `HasRoles` from Spatie is installed but unused. Having two parallel authorization mechanisms creates confusion about which to use for future features (e.g., church admin roles, module-level permissions). A decision on whether `is_super_admin` is sufficient or whether Spatie roles will be used for tenant-level RBAC should be made before building the next layer.
 
-- File: `resources/js/pages/dashboard.tsx`
+- Files: `app/Models/User.php`, `app/Http/Middleware/EnsureSuperAdmin.php`, `app/Policies/ChurchPolicy.php`
 
-### `DatabaseSeeder` Seeds a Hardcoded Test User in Production
+### `ChurchPolicy` Denies All Actions for Non-Super-Admins
 
-`database/seeders/DatabaseSeeder.php` creates a user with `email: test@example.com` and the factory default password `password`. If `php artisan db:seed` is run in production, this creates a known-credential account. The seeder is the only seeder class and is not guarded.
+`app/Policies/ChurchPolicy.php` returns `false` for `viewAny`, `create`, `update`, `delete`, and `manageFeatures` for any non-super-admin user. This means church administrators (tenant admins) have no policy-based access to manage their own church record. Either this is intentional (super-admin-only management for now) or it is a gap that needs filling when a church-admin role is built.
 
-- File: `database/seeders/DatabaseSeeder.php`
-- Fix: Wrap the test user creation in an environment check, or separate it into a dedicated development/testing seeder.
+- File: `app/Policies/ChurchPolicy.php`
+
+### Tenantable Trait Self-Refs Family via `is_super_admin` on the Model
+
+`app/Models/Concerns/Tenantable.php` line 23 checks `$model->is_super_admin ?? false` to skip auto-filling `church_id` during creation. This couples the `Tenantable` trait to a `User`-specific attribute. Any future non-User model that happens to have an `is_super_admin` column (or similar) would have unexpected behavior. The intent is probably to allow super-admin User creation without a church, but the check is fragile.
+
+- File: `app/Models/Concerns/Tenantable.php` line 23
 
 ---
 
@@ -163,10 +233,11 @@ A `pnpm-workspace.yaml` exists at the project root, implying pnpm was considered
 
 - Rate limiting is properly configured for login, 2FA, and passkey endpoints in `app/Providers/FortifyServiceProvider.php`.
 - Production password rules (min 12 chars, mixed case, numbers, symbols, HaveIBeenPwned check via `uncompromised()`) are enforced via `AppServiceProvider::configureDefaults()`.
-- `DB::prohibitDestructiveCommands()` is enabled in production — prevents accidental `truncate`/`drop` via Eloquent in the production environment.
+- `DB::prohibitDestructiveCommands()` is enabled in production — prevents accidental `truncate`/`drop` via Eloquent.
 - `CarbonImmutable` is set as the default date class, preventing subtle mutation bugs.
-- Validation rules are cleanly extracted into reusable traits (`PasswordValidationRules`, `ProfileValidationRules`) and used consistently across Form Requests and Action classes.
-- All sensitive settings routes require either password confirmation (`RequirePassword`) or the `verified` middleware.
-- The test suite for auth flows (login, registration, 2FA, email verification, password reset, password confirmation) is thorough and well-structured.
-- Wayfinder is used throughout the frontend, keeping route references type-safe and avoiding hardcoded URL strings in React components.
-- GitHub Actions pinned to specific commit SHAs (not mutable version tags), reducing supply-chain risk.
+- Validation rules are cleanly extracted into reusable traits (`PasswordValidationRules`, `ProfileValidationRules`).
+- The test suite for auth flows (login, registration, 2FA, email verification, password reset, password confirmation) is thorough.
+- Wayfinder is used throughout the frontend, keeping route references type-safe.
+- GitHub Actions pinned to specific commit SHAs, reducing supply-chain risk.
+- RLS is enabled on all tenant tables (`users`, `ig100_members`, `ig200_ministerios`, `ig210_sociedades_internas`, `ig300_work_areas`, `ig310_skills`) providing defence-in-depth at the database layer.
+- Pivot tables for member relationships (`ig201_member_ministerio`, `ig301_member_work_area`, `ig311_member_skill`) all have unique constraints, preventing duplicate associations.

@@ -1,366 +1,251 @@
 # Coding Conventions
 
-**Analysis Date:** 2026-05-31
+**Analysis Date:** 2026-06-09
 
-## PHP Conventions
+## PHP Style
 
-### Naming Patterns
-
-**Classes:** PascalCase — `ProfileController`, `CreateNewUser`, `PasswordValidationRules`
-
-**Methods:** camelCase, descriptive — `skipUnlessFortifyHas()`, `configureDefaults()`, `currentPasswordRules()`
-
-**Variables:** camelCase — `$userId`, `$passwordInput`
-
-**Database columns:** snake_case — `email_verified_at`, `two_factor_confirmed_at`, `credential_id`
-
-**Table names:** plural snake_case — `users`, `passkeys`, `password_reset_tokens`, `permission_tables`
-
-**Foreign keys:** `{singular_model}_id` pattern — `user_id` in `passkeys` table
-
-### File & Directory Naming
-
-**Controllers:** `{Resource}Controller.php` in `app/Http/Controllers/{Namespace}/`
-
-**Form Requests:** `{Action}{Resource}Request.php` — `ProfileUpdateRequest`, `ProfileDeleteRequest`, `PasswordUpdateRequest`
-
-**Traits/Concerns:** Descriptive noun + "Rules" suffix for validation traits — `PasswordValidationRules`, `ProfileValidationRules` in `app/Concerns/`
-
-**Actions:** Action verb + noun — `CreateNewUser`, `ResetUserPassword` in `app/Actions/Fortify/`
-
-**Migrations:** `{YYYY_MM_DD_HHMMSS}_{verb}_{description}.php`
-
-### Type Hints & Return Types
-
-All methods have explicit return types and typed parameters:
-
-```php
-public function edit(Request $request): Response
-public function update(ProfileUpdateRequest $request): RedirectResponse
-public function destroy(ProfileDeleteRequest $request): RedirectResponse
-protected function profileRules(?int $userId = null): array
-protected function skipUnlessFortifyHas(string $feature, ?string $message = null): void
+**Formatter:** Laravel Pint with `"preset": "laravel"` (`pint.json`). Run via Sail:
+```bash
+./vendor/bin/sail exec laravel.test vendor/bin/pint --dirty --format agent
 ```
 
-### PHPDoc Blocks
-
-Used for method documentation and array shape types. Do not use inline comments for routine logic — only for exceptional complexity:
-
+**Type Hints:** All method parameters and return types are explicitly declared:
 ```php
-/**
- * Get the validation rules that apply to the request.
- *
- * @return array<string, ValidationRule|array<mixed>|string>
- */
-public function rules(): array
-
-/**
- * @use HasFactory<UserFactory>
- */
-use HasFactory, Notifiable, ...;
-
-/**
- * @extends Factory<User>
- */
-class UserFactory extends Factory
+public function handle(Request $request, Closure $next): Response
+public function forChurch(Church $church): static
+public function isSuperAdmin(): bool
+public function apply(Builder $builder, Model $model): void
 ```
 
-### Constructor Property Promotion
+**Return Types:** Every public method carries an explicit return type — `void`, `bool`, `array`, `static`, relation types (`BelongsTo`, `HasMany`, `BelongsToMany`), and Inertia `Response` / `RedirectResponse`.
 
-Use PHP 8 constructor property promotion. Do not leave empty zero-parameter constructors.
+**Constructor Promotion:** PHP 8 constructor property promotion is used where applicable. Empty zero-parameter constructors are omitted.
 
-### Control Structures
-
-Always use curly braces, even for single-line bodies (enforced by Pint + ESLint `curly: ['error', 'all']`).
-
-### Model Conventions
-
-Use PHP 8 attributes for `$fillable` and `$hidden` instead of array properties:
-
+**PHPDoc:** Used selectively — primarily for generic type parameters on factories and relationships. Inline comments only for non-obvious logic. Array shape types in docblocks where relevant.
 ```php
-#[Fillable(['name', 'email', 'password'])]
-#[Hidden(['password', 'two_factor_secret', 'two_factor_recovery_codes', 'remember_token'])]
-class User extends Authenticatable implements PasskeyUser
+/** @use HasFactory<UserFactory> */
+/** @return BelongsTo<Church, $this> */
+/** @extends Factory<Member> */
+/** @return array<string, ValidationRule|array<mixed>|string> */
 ```
 
-Casts defined via `protected function casts(): array` method (not `$casts` property).
-
-### Validation
-
-Extract reusable validation rule sets into traits in `app/Concerns/`. FormRequests delegate to these traits:
-
+**Enums:** TitleCase case names (`OnlineGiving`, `EventManagement`). String-backed enums. `label()` method for human display. Located in `app/Enums/`.
 ```php
-// app/Concerns/ProfileValidationRules.php
-trait ProfileValidationRules {
-    protected function profileRules(?int $userId = null): array { ... }
-    protected function nameRules(): array { ... }
-    protected function emailRules(?int $userId = null): array { ... }
-}
-
-// FormRequest uses the trait
-class ProfileUpdateRequest extends FormRequest {
-    use ProfileValidationRules;
-    public function rules(): array {
-        return $this->profileRules($this->user()->id);
-    }
+enum Feature: string {
+    case OnlineGiving = 'online_giving';
+    public function label(): string { ... }
 }
 ```
 
-### Flash Messages / Toasts
+**Casts:** Defined via the `casts(): array` method (not the `$casts` property). Boolean columns cast as `'boolean'`; date columns as `'date'` or `'datetime'`; enum columns cast to their class.
 
-Use `Inertia::flash()` to send toast notifications from controllers:
+**Fillable:** Declared using PHP 8 `#[Fillable([...])]` attribute, not `$fillable` property.
+```php
+#[Fillable(['ig001_name_s', 'ig001_slug_s', 'ig001_is_active_bol'])]
+```
 
+**Hidden:** Declared using PHP 8 `#[Hidden([...])]` attribute (on `User`).
+
+**Curly Braces:** Always used for all control structures, even single-line.
+
+## Naming
+
+### Database Column Convention (Domain Tables)
+
+All domain columns follow a structured prefix schema:
+- Pattern: `ig{table_number}_{descriptive_name}_{type_suffix}`
+- Type suffixes: `_s` = string/varchar, `_dt` = date, `_bol` = boolean, `_t` = text
+- Examples: `ig100_nome_completo_s`, `ig100_data_nascimento_dt`, `ig100_batizado_bol`, `ig100_observacoes_t`
+
+The prefix number matches the table number the column belongs to (e.g., all `ig100_*` columns are on `ig100_members`). The tenant FK `ig001_church_id` appears on every tenant-scoped table.
+
+### Table Names
+
+Prefixed with `ig{number}_` in plural form:
+- `ig001_churches`, `ig100_members`, `ig200_ministerios`, `ig210_sociedades_internas`
+- `ig300_work_areas`, `ig310_skills`
+
+Non-domain tables follow standard Laravel naming: `users`, `sessions`, `passkeys`, `password_reset_tokens`.
+
+### Primary Keys
+
+Prefixed with table number: `ig001_id`, `ig100_id`, `ig200_id`, etc. Domain models always use UUIDs via `HasUuids`.
+
+Standard tables use `id` (bigint autoincrement via `$table->id()`).
+
+### PHP Classes
+
+| Type | Convention | Example |
+|------|-----------|---------|
+| Controllers | PascalCase, grouped by domain | `ChurchController`, `ProfileController` |
+| Models | PascalCase singular | `Church`, `Member`, `Ministerio` |
+| Policies | `{Model}Policy` | `ChurchPolicy` |
+| Middleware | Descriptive PascalCase | `EnsureSuperAdmin`, `ResolveTenant` |
+| Enums | PascalCase class, TitleCase cases | `Feature`, `Feature::OnlineGiving` |
+| Model Traits | PascalCase in `app/Models/Concerns/` | `Tenantable` |
+| Global Scopes | PascalCase + `Scope` suffix | `TenantScope` |
+| Form Requests | `{Action}{Resource}Request` | `ProfileUpdateRequest` |
+| Validation Traits | Noun + `ValidationRules` | `ProfileValidationRules` |
+| Actions | Verb + Noun | `CreateNewUser`, `ResetUserPassword` |
+| Factories | `{Model}Factory` | `MemberFactory` |
+
+### Test Methods
+
+`test_{snake_case_description}` with explicit `void` return type:
+```php
+public function test_super_admin_can_enable_a_feature_for_a_church(): void
+```
+
+### Frontend Files
+
+- Pages: kebab-case filenames matching the Inertia render path — `resources/js/pages/admin/churches/index.tsx` → `Inertia::render('admin/churches/index', ...)`
+- Components: kebab-case filenames in `resources/js/components/` — `nav-main.tsx`
+- Hooks: `use-{name}.ts` / `use-{name}.tsx`
+
+## Model Conventions
+
+**Fillable:** `#[Fillable([...])]` attribute. All tenant-scoped models include `ig001_church_id`.
+
+**Table:** Explicit `protected $table = 'ig{number}_{plural_name}'` on all domain models.
+
+**Primary Key:** Explicit `protected $primaryKey = 'ig{number}_id'` on domain models.
+
+**Traits:** Tenant-scoped models use `Tenantable` + `HasUuids`. Models with deletion tracking also use `SoftDeletes` (e.g., `Member`).
+
+**Relationships:** Always carry `/** @return RelationType<Related, $this> */` PHPDoc. Method names are camelCase, using Portuguese or English matching domain terminology:
+```php
+/** @return BelongsTo<SociedadeInterna, $this> */
+public function sociedadeInterna(): BelongsTo
+/** @return BelongsToMany<Ministerio, $this> */
+public function ministerios(): BelongsToMany
+```
+
+**Pivot Tables:** `withPivot([...])` lists all pivot columns; `withTimestamps()` always added:
+```php
+$this->belongsToMany(Ministerio::class, 'ig201_member_ministerio', 'ig100_member_id', 'ig200_ministerio_id')
+    ->withPivot('ig201_eh_lideranca_bol')
+    ->withTimestamps();
+```
+
+**Local Scopes:** Signature `scopeX(Builder $query): void` (void, not Builder return). Named in Portuguese or English matching domain concepts:
+```php
+public function scopeAtivos(Builder $query): void
+public function scopeMembros(Builder $query): void
+public function scopeConvocaveis(Builder $query): void
+```
+
+**Global Scopes:** Only `TenantScope` is used globally, registered via `bootTenantable()` in the `Tenantable` trait. Super admins bypass the scope via an Auth check.
+
+**Casts:** Always method form `casts(): array`, not `$casts` property.
+
+## Controller Conventions
+
+**Thin Controllers:** Methods kept short (typically under 20 lines). Data mapping to arrays happens inline in the controller, not in separate Resource classes for non-API routes.
+
+**Validation:** Inline `$request->validate([...])` for simple mutation actions. `FormRequest` classes for complex or reused validation.
+
+**Response Types:** Inertia pages → `Inertia\Response`. Redirect actions → `Illuminate\Http\RedirectResponse`. No `JsonResponse` for web routes.
+
+**Redirects:**
+```php
+return back();                     // after simple mutations
+return to_route('profile.edit');   // named route redirect
+return redirect('/');              // literal path redirect
+```
+
+**Flash Messages:**
 ```php
 Inertia::flash('toast', ['type' => 'success', 'message' => __('Profile updated.')]);
-return to_route('profile.edit');
 ```
 
-### Redirects
+**Authorization:** Via policy checks (`$admin->can('view', $church)`). Super admin bypass handled in `ChurchPolicy::before()`.
 
-Prefer `to_route()` helper over `redirect()->route()`:
+**Grouping:** Controllers grouped in subdirectories: `Admin/`, `Settings/`.
 
+**Base Controller:** `app/Http/Controllers/Controller.php` is an empty abstract class — no shared base methods.
+
+## Validation Conventions
+
+**Reusable Rules:** Extracted into traits in `app/Concerns/`. FormRequests use these traits:
 ```php
-return to_route('profile.edit');
-return back();
-return redirect('/');
-```
-
-### Fortify Feature Guards
-
-Use the custom `skipUnlessFortifyHas()` helper (defined in `tests/TestCase.php`) in test `setUp()` or at test start:
-
-```php
-protected function setUp(): void {
-    parent::setUp();
-    $this->skipUnlessFortifyHas(Features::registration());
+trait ProfileValidationRules {
+    protected function profileRules(?int $userId = null): array { ... }
+}
+class ProfileUpdateRequest extends FormRequest {
+    use ProfileValidationRules;
+    public function rules(): array { return $this->profileRules($this->user()->id); }
 }
 ```
 
----
+**Array Notation:** Rule arrays use array notation `['required', 'string', 'max:255']`, not pipe-delimited strings.
 
-## TypeScript / React Conventions
-
-### File Naming
-
-**Pages:** lowercase with hyphens — `login.tsx`, `two-factor-challenge.tsx`, `reset-password.tsx`
-
-**Components:** lowercase with hyphens — `delete-user.tsx`, `manage-two-factor.tsx`, `input-error.tsx`, `app-sidebar.tsx`
-
-**Hooks:** `use-{name}.ts` or `use-{name}.tsx` — `use-appearance.tsx`, `use-flash-toast.ts`, `use-mobile.tsx`
-
-**UI primitives:** `resources/js/components/ui/` — `button.tsx`, `dialog.tsx`, `label.tsx`
-
-**Layouts:** lowercase in `resources/js/layouts/` — `app-layout.tsx`, `auth-layout.tsx`
-
-**Types:** grouped in `resources/js/types/` — `auth.ts`, `navigation.ts`, `ui.ts`, re-exported via `index.ts`
-
-### Component Naming
-
-Components are exported as PascalCase default exports from kebab-case files:
-
-```typescript
-// File: resources/js/components/delete-user.tsx
-export default function DeleteUser() { ... }
-
-// File: resources/js/components/heading.tsx
-export default function Heading({ title, description, variant = 'default' }: { ... }) { ... }
+**Enum Validation:** Via `Illuminate\Validation\Rules\Enum`:
+```php
+'feature' => ['required', new Enum(Feature::class)]
 ```
 
-UI primitives (in `components/ui/`) use named exports:
+## Frontend Conventions
 
-```typescript
-// File: resources/js/components/ui/button.tsx
-function Button({ className, variant, size, asChild = false, ...props }) { ... }
-export { Button, buttonVariants }
-```
+**Language:** TypeScript (`.tsx` for React components, `.ts` for utilities). All props and local interfaces explicitly typed.
 
-### Props Pattern
+**Component Exports:** Named exports for shared/UI components. Default exports for page components.
 
-Inline type definitions for simple components, named types for shared/reusable shapes:
-
-```typescript
-// Inline for local-only props
-export default function Heading({
-    title,
-    description,
-    variant = 'default',
-}: {
-    title: string;
-    description?: string;
-    variant?: 'default' | 'small';
-}) { ... }
-
-// Named type when shared or complex
-type Props = {
-    status?: string;
-    canResetPassword: boolean;
-};
-export default function Login({ status, canResetPassword }: Props) { ... }
-```
-
-### Type Imports
-
-Use `import type` for type-only imports (enforced by ESLint `@typescript-eslint/consistent-type-imports`):
-
-```typescript
-import type { Auth } from '@/types';
-import type { BreadcrumbItem } from '@/types/navigation';
-import type { PropsWithChildren } from 'react';
-```
-
-### Import Order
-
-ESLint enforces: builtin → external → internal → parent → sibling → index, alphabetized within groups.
-
-```typescript
-// External
-import { Form, Head, usePage } from '@inertiajs/react';
-import { Link } from '@inertiajs/react';
-// Internal (via @/ alias)
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import DeleteUser from '@/components/delete-user';
-import Heading from '@/components/heading';
-// Types last using top-level import type
-import type { Auth } from '@/types';
-```
-
-### Path Aliases
-
-`@/` maps to `resources/js/`. Always use `@/` for internal imports; never use relative paths crossing directories.
-
-### Form Handling
-
-Use Inertia v3 `<Form>` component with Wayfinder action bindings. The render prop pattern exposes `{ processing, errors, resetAndClearErrors }`:
-
-```typescript
-<Form
-    {...ProfileController.update.form()}
-    options={{ preserveScroll: true }}
-    className="space-y-6"
->
-    {({ processing, errors }) => (
-        <>
-            <Input name="name" />
-            <InputError message={errors.name} />
-            <Button disabled={processing}>Save</Button>
-        </>
-    )}
-</Form>
-```
-
-For named routes without a controller action object, use the route helper directly:
-
-```typescript
-<Form {...store.form()} resetOnSuccess={['password']}>
-```
-
-### Wayfinder Integration
-
-Import controller actions from `@/actions/` (auto-generated), named routes from `@/routes/`:
-
-```typescript
-import ProfileController from '@/actions/App/Http/Controllers/Settings/ProfileController';
-import { store } from '@/routes/login';
-import { edit } from '@/routes/profile';
-import { register } from '@/routes';
-```
-
-Do NOT hardcode URLs. Always use Wayfinder-generated functions.
-
-### Layout Assignment
-
-Layouts are assigned via static property on the page component (Inertia v3 layout props):
-
-```typescript
-// Auth layout with metadata
-Login.layout = {
-    title: 'Log in to your account',
-    description: 'Enter your email and password below to log in',
-};
-
-// App layout with breadcrumbs
-Profile.layout = {
-    breadcrumbs: [{ title: 'Profile settings', href: edit() }],
-};
-```
-
-Global layout routing is handled in `resources/js/app.tsx` via the `layout` callback based on page name prefix.
-
-### Hook Naming
-
-All hooks prefixed `use` in camelCase: `useFlashToast`, `useAppearance`, `useCurrentUrl`.
-
-### Flash Toasts
-
-Flash messages from the server are consumed via the `useFlashToast` hook (registered in the root layout):
-
-```typescript
-// resources/js/hooks/use-flash-toast.ts
-export function useFlashToast(): void {
-    useEffect(() => {
-        return router.on('flash', (event) => {
-            const data = (event as CustomEvent).detail?.flash?.toast as FlashToast;
-            if (data) { toast[data.type](data.message); }
-        });
-    }, []);
+**Props Typing:** Inline `interface` at top of file for page component props:
+```tsx
+interface Props {
+    churches: Church[];
+    available_features: AvailableFeature[];
 }
+export default function AdminChurches({ churches, available_features }: Props) { ... }
 ```
 
-### Tailwind CSS Conventions
+**Layout:** Set via static property `Component.layout = { breadcrumbs: [...] }` on page components.
 
-- Use `cn()` from `@/lib/utils` (wraps `clsx` + `tailwind-merge`) for conditional class composition:
-  ```typescript
-  className={cn('w-full justify-start', { 'bg-muted': isCurrentOrParentUrl(item.href) })}
-  ```
-- Use Tailwind v4 utility classes; design tokens accessed as CSS variables (`text-muted-foreground`, `bg-primary`, `border-input`)
-- Dark mode via `.dark` class on `<html>` — toggle managed by `use-appearance.tsx`
-- `prettier-plugin-tailwindcss` enforces class ordering automatically
-
-### `data-test` Attributes
-
-Interactive elements that are test targets use `data-test` attributes:
-
-```typescript
-<Button data-test="login-button">Log in</Button>
-<Button data-test="delete-user-button">Delete account</Button>
-<button data-test="confirm-delete-user-button">Delete account</button>
+**Wayfinder:** Always use Wayfinder-generated typed routes. Import from `@/routes/` (named routes) or `@/actions/` (controllers). Never hardcode URLs.
+```tsx
+import admin from '@/routes/admin';
+router.put(admin.churches.features.update({ church: church.id }).url, ...)
 ```
 
----
+**Path Aliases:** `@/` maps to `resources/js/`. Always use for internal imports.
+
+**Styling:** Tailwind CSS v4. `cn()` from `@/lib/utils` for conditional class composition. ShadCN-style UI primitives in `resources/js/components/ui/`.
+
+**Type Imports:** `import type` for type-only imports.
+
+## Comments
+
+**PHPDoc:** Generic type annotations on factories and relationships. Array shape return types on validation rule methods.
+
+**Trait Documentation:** PHPDoc block on traits explains usage contract — when to apply, what columns are required:
+```php
+/**
+ * Automatically scopes Eloquent queries and new records to the current tenant.
+ *
+ * Add this trait to every business entity that must be isolated per church.
+ * The model must have an `ig001_church_id` (uuid) column referencing `ig001_churches.ig001_id`.
+ */
+```
+
+**Controller Method Comments:** Short one-line PHPDoc descriptions on public controller methods (e.g., `/** Show the user's profile settings page. */`).
+
+**Policy Comments:** One-line explanation on `before()` hook describing the bypass rule.
+
+**Inline Comments:** Avoided for obvious logic. Not used for routine getters/setters.
 
 ## Code Formatting
 
-**PHP:** Laravel Pint with `"preset": "laravel"` (`pint.json`). Run `vendor/bin/pint --dirty --format agent` after any PHP change.
+**PHP:** Laravel Pint `laravel` preset.
 
-**TypeScript/React:** Prettier v3 with `prettier-plugin-tailwindcss`. Run `npm run format` to apply.
+**TypeScript/React:** Prettier v3 with `prettier-plugin-tailwindcss`.
 
-**Linting:** ESLint v9 flat config (`eslint.config.js`). Run `npm run lint` to auto-fix.
-
-Key ESLint rules:
+**Linting:** ESLint v9 flat config. Key rules:
 - `curly: ['error', 'all']` — always use braces
-- `@stylistic/brace-style: '1tbs'` — opening brace on same line
-- `@stylistic/padding-line-between-statements` — blank lines around control flow
-- `import/order` — alphabetized group ordering
 - `@typescript-eslint/consistent-type-imports` — separate `import type` statements
+- `import/order` — alphabetized group ordering
 
-Note: `resources/js/actions/**`, `resources/js/components/ui/*`, `resources/js/routes/**`, and `resources/js/wayfinder/**` are excluded from ESLint (auto-generated files).
-
----
-
-## Database Naming
-
-**Tables:** plural snake_case — `users`, `passkeys`, `sessions`, `password_reset_tokens`
-
-**Columns:** snake_case — `email_verified_at`, `two_factor_secret`, `credential_id`, `last_used_at`
-
-**Primary keys:** `id` (bigint auto-increment via `$table->id()`)
-
-**Foreign keys:** `{singular_table_name}_id` — `user_id` in `passkeys`
-
-**Timestamps:** `created_at`, `updated_at` via `$table->timestamps()`; custom timestamps follow `{event}_at` pattern — `email_verified_at`, `last_used_at`, `two_factor_confirmed_at`
-
-**Migrations:** anonymous class syntax (`return new class extends Migration`), always implement `down()`.
+Auto-generated directories excluded from ESLint: `resources/js/actions/**`, `resources/js/routes/**`, `resources/js/wayfinder/**`, `resources/js/components/ui/*`.
 
 ---
 
-*Convention analysis: 2026-05-31*
+*Convention analysis: 2026-06-09*
